@@ -1,0 +1,45 @@
+[build-system]
+# 构建后端：后续迁移主机时可直接 `pip install .` 或 `python -m build` 打成 wheel
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smtp-mcp-server"
+version = "0.1.0"
+description = "内网 SMTP MCP Server（Streamable HTTP）：批量发信、分批限流、附件校验、审批队列、日志入库"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+# 运行时依赖（版本上界锁大版本，避免 SDK 大版本升级破坏接口）
+dependencies = [
+    "mcp>=2.3,<3",
+    "pydantic>=2.7,<3",
+    "pydantic-settings>=2.3,<3",
+    "email-validator>=2.1",
+    "uvicorn>=0.30",
+    "starlette>=0.37",
+]
+
+[project.optional-dependencies]
+# 可选：Postgres 存储；默认走 SQLite，零额外依赖
+postgres = ["psycopg[binary]>=3.1"]
+# 开发/测试
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "httpx>=0.27"]
+
+[project.scripts]
+# 安装后可直接使用的命令：MCP 服务 / 管理命令行（审批、查询、独立 worker）
+smtp-mcp-server = "src.main:main"
+smtp-mcp-admin = "src.cli:main"
+
+[tool.setuptools.packages.find]
+# 按项目目录树：以 src 作为顶层包整体打包（含所有子包）
+include = ["src*"]
+
+[tool.setuptools.package-data]
+src = ["py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

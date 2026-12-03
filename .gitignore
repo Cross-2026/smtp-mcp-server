@@ -1,0 +1,39 @@
+# 本地配置与密钥
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.pytest_cache/
+
+# 运行期数据
+data/
+logs/
+*.db
+*.db-wal
+*.db-shm
+
+# IDE
+.idea/
+.vscode/
+
+# 本机工作记录（WorkBuddy 会话记忆，含内网地址等环境信息）
+.workbuddy/
+
+# 附件目录：只保留目录本身，内容不入库
+attachments/*
+!attachments/.gitkeep
+
+# 本地调试 / curl 测试残留输出（根目录下的零散 log、json）
+/*.log
+/*.json
+
+
+# 根目录下 curl 测试留下的无名输出文件
+/1

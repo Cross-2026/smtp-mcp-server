@@ -1,0 +1,66 @@
+# ============================================================
+# 内网部署编排：监听内网网卡、API Key 鉴权、SMTP 凭证隔离
+#
+# 用法（先用 python -m src.main 在宿主机验证发信成功，再进 Docker）：
+#   1. 在 .env 中填写 SMTP_*、API_KEYS、DOCKER_BIND_ADDRESS、DNS_REBINDING_ALLOWED_HOSTS
+#   2. docker compose up -d --build
+#   3. curl http://<DOCKER_BIND_ADDRESS>:8000/health
+#   4. 审批队列：docker compose exec smtp-mcp python -m src.cli list --status pending
+#               docker compose exec smtp-mcp python -m src.cli approve <task_id> --by 张三
+#
+# WorkBuddy 侧 MCP 配置（Streamable HTTP）：
+#   url:     http://<DOCKER_BIND_ADDRESS>:8000/mcp
+#   headers: { "Authorization": "Bearer <API_KEYS 中的一个>" }
+#
+# 换机器部署时只需改 .env 里的 DOCKER_BIND_ADDRESS 与 DNS_REBINDING_ALLOWED_HOSTS，本文件不用动。
+# ============================================================
+services:
+  smtp-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # 镜像源不通时可覆盖：docker compose build --build-arg PIP_INDEX_URL=https://pypi.org/simple
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}
+    image: smtp-mcp-server:0.1.0
+    container_name: smtp-mcp-server
+    restart: unless-stopped
+    # 宿主机端口只绑定到内网 IP（来自 .env 的 DOCKER_BIND_ADDRESS，默认仅本机）。
+    # 想对全部网卡开放可设 DOCKER_BIND_ADDRESS=0.0.0.0，但那样 VMware 等虚拟网卡也会暴露，不建议。
+    ports:
+      - "${DOCKER_BIND_ADDRESS:-127.0.0.1}:8000:8000"
+    env_file:
+      - .env
+    environment:
+      # 以下几项覆盖 .env：容器内路径 / 监听方式与宿主机直接运行时不同
+      # 容器内进程必须监听 0.0.0.0 才能被端口映射命中；对外暴露范围由上面的 ports 绑定 IP 控制
+      BIND_HOST: 0.0.0.0
+      BIND_PORT: "8000"
+      # DNS_REBINDING_ALLOWED_HOSTS 不在这里写死：直接沿用 .env（客户端访问的 Host 头在两种部署方式下一致）
+      DATABASE_URL: sqlite:////app/data/smtp_mcp.db
+      LOG_DIR: /app/logs
+      LOG_JSON: "true"
+      ATTACHMENT_ALLOWED_DIRS: /app/attachments
+    volumes:
+      - smtp-mcp-data:/app/data       # SQLite 数据库（任务 / 退信 / 事件流水）
+      - smtp-mcp-logs:/app/logs       # 结构化日志
+      - ./attachments:/app/attachments  # Agent 可引用的附件目录（挂载卷不受 read_only 影响，可写）
+    # 安全加固：非 root、只读根文件系统、禁用特权
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # SMTP 凭证不写入镜像 / compose 文件，统一来自 .env（或改用 Docker secrets：
+    #   secrets: [smtp_password]  +  environment: SMTP_PASSWORD_FILE=/run/secrets/smtp_password）
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+volumes:
+  smtp-mcp-data:
+  smtp-mcp-logs:
